@@ -4,6 +4,9 @@ const SCREEN := Vector2(1280.0, 720.0)
 const PLAYER_SPEED := 270.0
 const PLAYER_RADIUS := 15.0
 const CORE_POS := Vector2(640.0, 360.0)
+const OPENING_CACHE_POS := Vector2(1080.0, 170.0)
+const OPENING_RAID_TIME := 12.0
+const OPENING_CACHE_XP := 6
 const CORE_RADIUS := 42.0
 const BOSS_TIME := 420.0
 const MAX_RUN_TIME := 600.0
@@ -22,6 +25,7 @@ var player_speed := 270.0
 var pickup_radius := 70.0
 var core_hp := 300.0
 var elapsed := 0.0
+var opening_cache_available := false
 var spawn_timer := 0.0
 var shot_timer := 0.0
 var game_over := false
@@ -106,8 +110,8 @@ var upgrades: Array[Dictionary] = [
 	{"id": "multishot", "name": "MULTISHOT", "desc": "Fire one more projectile"},
 	{"id": "magnet", "name": "MAGNET", "desc": "Pickup range +35%"},
 	{"id": "energy", "name": "ENERGY CANNON", "desc": "Energy weapon level +1"},
-	{"id": "arc", "name": "ARC MODULE", "desc": "Unlock or improve chain lightning"},
-	{"id": "orbit", "name": "ORBIT BLADES", "desc": "Unlock or improve orbiting blades"},
+	{"id": "arc", "name": "ARC MODULE", "desc": "Chain lightning through groups of enemies"},
+	{"id": "orbit", "name": "ORBIT BLADES", "desc": "Circle close to enemies to hit with blades"},
 	{"id": "defense_turret", "name": "SENTRY TURRET", "desc": "Install or upgrade an automatic core turret"},
 	{"id": "defense_slow", "name": "STASIS PYLON", "desc": "Install or upgrade a slowing field"},
 	{"id": "defense_repair", "name": "REPAIR DRONE", "desc": "Install or upgrade automatic core repair"}
@@ -186,6 +190,7 @@ func _process(delta: float) -> void:
 		return
 
 	elapsed += delta
+	update_opening(delta)
 	reactive_cooldown = max(0.0, reactive_cooldown - delta)
 	update_stage()
 	if selected_mode != "endless" and elapsed >= MAX_RUN_TIME:
@@ -482,6 +487,20 @@ func activate_nearby_terminal() -> void:
 		play_sfx("upgrade")
 		advance_tutorial(3)
 		return
+
+func update_opening(delta: float) -> void:
+	if selected_mode != "normal":
+		return
+	if elapsed >= OPENING_RAID_TIME and elapsed - delta < OPENING_RAID_TIME:
+		announcement_text = "CORE ASSAULT: RETURN TO DEFEND"
+		announcement_time = 4.0
+		play_sfx("boss")
+		for offset in [-75.0, 0.0, 75.0]:
+			spawn_enemy_at(Vector2(CORE_POS.x + offset, 66.0))
+	if opening_cache_available and not choosing_upgrade and player_pos.distance_to(OPENING_CACHE_POS) < 30.0:
+		opening_cache_available = false
+		gain_xp(OPENING_CACHE_XP)
+		play_sfx("pickup")
 
 func trigger_random_event() -> void:
 	var event_id := randi() % 3
@@ -818,6 +837,7 @@ func damage_enemy(index: int, amount: float) -> bool:
 
 func damage_core(amount: float) -> void:
 	core_hp -= amount
+	core_flash = 0.8
 	if rare_reactive and reactive_cooldown <= 0.0:
 		reactive_cooldown = 8.0
 		for i in range(enemies.size() - 1, -1, -1):
@@ -867,7 +887,6 @@ func update_enemies(delta: float) -> void:
 				var core_damage: float = enemies[i]["damage"]
 				enemies[i]["hit_cd"] = 0.65
 				create_spark(CORE_POS, Color("ffb347"), 5)
-				core_flash = 0.22
 				screen_shake = max(screen_shake, 5.0)
 				play_sfx("damage")
 				damage_core(core_damage)
@@ -949,7 +968,11 @@ func open_upgrade_menu() -> void:
 	upgrade_options.resize(3)
 	if randf() < 0.12:
 		upgrade_options[randi() % 3] = rare_upgrades.pick_random().duplicate(true)
-	if level == 2:
+	if level == 2 and selected_mode == "normal":
+		upgrade_options[0] = upgrades[7].duplicate(true)
+		upgrade_options[1] = upgrades[8].duplicate(true)
+		upgrade_options[2] = upgrades[9].duplicate(true)
+	elif level == 2:
 		upgrade_options[0] = upgrades[7].duplicate(true)
 	elif level == 3:
 		upgrade_options[0] = upgrades[8].duplicate(true)
@@ -1053,6 +1076,7 @@ func reset_game() -> void:
 	pickup_radius = 70.0
 	core_hp = 1.0 if selected_mode == "challenge" else 300.0
 	elapsed = 0.0
+	opening_cache_available = selected_mode == "normal"
 	spawn_timer = 0.0
 	shot_timer = 0.0
 	shot_damage = 12.0
@@ -1154,6 +1178,10 @@ func _draw() -> void:
 	draw_defense_modules()
 
 	# entities
+	if opening_cache_available:
+		draw_circle(OPENING_CACHE_POS, 22.0, Color("214d3a"))
+		draw_arc(OPENING_CACHE_POS, 22.0, 0.0, TAU, 32, Color("64ff9d"), 2.0)
+		draw_string(ThemeDB.fallback_font, OPENING_CACHE_POS + Vector2(-80, -30), "XP CACHE", HORIZONTAL_ALIGNMENT_CENTER, 160, 16, Color("64ff9d"))
 	for orb in xp_orbs:
 		draw_circle(orb["pos"], 8.0, Color(0.3, 1.0, 0.55, 0.15))
 		draw_circle(orb["pos"], 4.0, Color("64ff9d"))
@@ -1219,6 +1247,8 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(24, 208), defense_module_summary(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("91a9c7"))
 	draw_boss_bar()
 	draw_set_transform(Vector2.ZERO)
+	if core_flash > 0.0:
+		draw_string(ThemeDB.fallback_font, Vector2(0, 60), "CORE UNDER ATTACK", HORIZONTAL_ALIGNMENT_CENTER, 1280, 20, Color("ff796b"))
 	draw_damage_vignette()
 	draw_announcement()
 	draw_tutorial_hint()

@@ -10,6 +10,26 @@ func run_test() -> void:
 
 	game.sound_enabled = false
 	game.start_game()
+	game.player_pos = game.OPENING_CACHE_POS
+	game.update_opening(0.016)
+	var opening_choices: Array = []
+	for option in game.upgrade_options:
+		opening_choices.append(option["id"])
+	if game.opening_cache_available or game.level != 2 or opening_choices != ["arc", "orbit", "defense_turret"]:
+		push_error("Opening cache did not offer the first upgrade choices")
+		quit(1)
+		return
+	game.choose_upgrade(1)
+	game.elapsed = game.OPENING_RAID_TIME
+	var enemy_count: int = game.enemies.size()
+	game.update_opening(0.016)
+	game.elapsed += 0.032
+	game.update_opening(0.016)
+	if game.enemies.size() != enemy_count + 3:
+		push_error("Opening assault did not spawn exactly once")
+		quit(1)
+		return
+	game.start_game()
 	game.open_upgrade_menu()
 	game.choose_upgrade(0)
 	game.install_defense_module("turret")
